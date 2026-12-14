@@ -20,9 +20,27 @@ function store() {
   return getStore({ name: STORE_NAME, region: STORE_REGION });
 }
 
+async function within<T>(promise: Promise<T>, milliseconds: number, label: string) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(`${label} timed out.`)), milliseconds);
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 export async function getInstagramToken() {
   try {
-    const saved = await store().get(TOKEN_KEY, { type: 'json', consistency: 'strong' }) as StoredToken | null;
+    const saved = await within(
+      store().get(TOKEN_KEY, { type: 'json' }) as Promise<StoredToken | null>,
+      2000,
+      'Instagram token read',
+    );
     if (saved?.accessToken) return saved.accessToken;
   } catch (error) {
     console.warn('Instagram token store is not available; using environment token.', error);
@@ -32,12 +50,16 @@ export async function getInstagramToken() {
 }
 
 export async function saveInstagramToken(token: StoredToken) {
-  await store().setJSON(TOKEN_KEY, token);
+  await within(store().setJSON(TOKEN_KEY, token), 4000, 'Instagram token write');
 }
 
 export async function getCachedInstagramFeed() {
   try {
-    return await store().get(FEED_KEY, { type: 'json', consistency: 'strong' }) as StoredFeed | null;
+    return await within(
+      store().get(FEED_KEY, { type: 'json' }) as Promise<StoredFeed | null>,
+      2000,
+      'Instagram feed cache read',
+    );
   } catch (error) {
     console.warn('Instagram feed cache is not available.', error);
     return null;
@@ -46,5 +68,5 @@ export async function getCachedInstagramFeed() {
 
 export async function saveInstagramFeed(data: unknown[]) {
   const cached: StoredFeed = { data, cachedAt: new Date().toISOString() };
-  await store().setJSON(FEED_KEY, cached);
+  await within(store().setJSON(FEED_KEY, cached), 3000, 'Instagram feed cache write');
 }

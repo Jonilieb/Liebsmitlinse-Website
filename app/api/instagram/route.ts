@@ -28,7 +28,10 @@ export async function GET() {
 
     // Follow pagination so the gallery can grow without source-code changes.
     while (next && posts.length < 300) {
-      const response = await fetch(next, { headers: { Accept: 'application/json' } });
+      const response = await fetch(next, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      });
       const payload = await response.json() as InstagramResponse;
       if (!response.ok || payload.error) throw new Error(payload.error?.message || 'Instagram request failed');
       posts.push(...(payload.data || []));
